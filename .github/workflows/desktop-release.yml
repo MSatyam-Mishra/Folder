@@ -62,6 +62,18 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
+      # rive_native fetches its Windows library while CMake configures, where
+      # its output doesn't show: when that went wrong, the build only stopped
+      # at link time (LNK1181, rive_native.lib missing). Fetch it here, where
+      # it shows, and stop if the library isn't where the build looks.
+      - name: Fetch rive_native's library
+        run: |
+          dart run rive_native:setup --verbose -p windows
+          $package = (Get-Content .dart_tool/package_config.json -Raw | ConvertFrom-Json).packages |
+            Where-Object name -eq rive_native
+          $lib = Join-Path ([Uri]$package.rootUri).LocalPath 'windows/bin/lib/release/rive_native.lib'
+          if (-not (Test-Path $lib)) { throw "rive_native.lib is missing: $lib" }
+          "found $lib"
       - run: >-
           flutter build windows --release
           "--dart-define=FOLDERS_GOOGLE_CLIENT_ID=$env:FOLDERS_GOOGLE_CLIENT_ID"
