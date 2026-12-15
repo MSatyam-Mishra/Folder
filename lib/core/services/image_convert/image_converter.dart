@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:folders/core/files/file_types.dart';
 import 'package:folders/core/services/background_tasks.dart';
 import 'package:folders/core/services/image_convert/heif_writer.dart';
 import 'package:folders/core/services/image_convert/image_formats.dart';
@@ -430,14 +431,58 @@ abstract final class ImageConverter {
     return size;
   }
 
-  static bool _dartReadable(String path) =>
-      !const {'heic', 'heif', 'avif'}.contains(p.extension(path).toLowerCase().replaceFirst('.', ''));
+  static bool _dartReadable(String path) => !FileTypes.heif.contains(FileTypes.extensionOf(path));
+
+  /// Whether only the system reads [path] here: HEIC, HEIF and AVIF on
+  /// Windows and Linux, where Flutter's engine has no codec for them
+  /// (Android's and Apple's have). [systemPng] reads them.
+  static bool needsSystemDecoder(String path) =>
+      !(Platform.isAndroid || Platform.isIOS || Platform.isMacOS) && !_dartReadable(path);
+
+  /// The pictures [systemPng] made last (or is making), in order of use:
+  /// the viewer, its details and the editor ask for the same one.
+  static final _systemPngs = <String, Future<Uint8List>>{};
+
+  /// [source], a picture only the system reads (HEIC, AVIF), as an upright
+  /// PNG: from Windows' HEIF and AV1 extensions, sips, FFmpeg or libheif.
+  /// Throws [ConvertException] when nothing here reads it.
+  static Future<Uint8List> systemPng(String source) async {
+    final stat = await File(source).stat();
+    final key = '$source|${stat.modified.microsecondsSinceEpoch}|${stat.size}';
+    final png = _systemPngs.remove(key) ?? _readWithSystem(source);
+    _systemPngs[key] = png;
+    // A failure isn't kept: an extension or FFmpeg may be installed since.
+    png.then((_) {}, onError: (Object _) {
+      if (identical(_systemPngs[key], png)) _systemPngs.remove(key);
+    });
+    while (_systemPngs.length > 3) {
+      _systemPngs.remove(_systemPngs.keys.first);
+    }
+    return png;
+  }
+
+  static Future<Uint8List> _readWithSystem(String source) async {
+    final temp = await Directory.systemTemp.createTemp('explorer_view_');
+    try {
+      final png = p.join(temp.path, 'view.png');
+      if (await _decodeExternally(source, png, null)) {
+        // sips keeps the orientation as a tag: turn the pixels instead.
+        await Isolate.run(() => _dartStage(png, png, ImageFormat.png, null, pngExif: true));
+      }
+      return await File(png).readAsBytes();
+    } finally {
+      unawaited(temp.delete(recursive: true).catchError((_) => temp));
+    }
+  }
 
   /// The encoder the FFmpeg in use writes [format] with.
   static Future<String?> _ffmpegEncoder(ImageFormat format) async {
     final exe = await ffmpeg();
     return exe == null ? null : _encoder(exe, format);
   }
+
+  /// Extensions Windows couldn't read this session where FFmpeg could.
+  static final _windowsCantRead = <String>{};
 
   /// Writes [source] as PNG to [png]. Returns true when the pixels are
   /// still as stored, with the orientation in the PNG's eXIf chunk (sips).
@@ -447,12 +492,15 @@ abstract final class ImageConverter {
       if (ok != true) throw const ConvertException("Couldn't read the image.");
       return false;
     }
-    if (Platform.isWindows) {
+    final ext = FileTypes.extensionOf(source);
+    var windowsFailed = false;
+    if (Platform.isWindows && !_windowsCantRead.contains(ext)) {
       try {
         await _windowsImaging(source, png, 'png', onProcess);
         return false;
       } on ConvertException {
         // No HEIF/AV1 extension: try FFmpeg.
+        windowsFailed = true;
       }
     }
     if (Platform.isMacOS) {
@@ -465,6 +513,9 @@ abstract final class ImageConverter {
     }
     if (await ffmpeg() != null) {
       await _ffmpeg(['-i', source, '-frames:v', '1', png], onProcess);
+      // Windows lacks the extension (HEIC also needs HEVC's): the next
+      // ones go straight to FFmpeg, without starting PowerShell first.
+      if (windowsFailed) _windowsCantRead.add(ext);
       return false;
     }
     final heifDec = _which('heif-dec') ?? _which('heif-convert');
@@ -551,9 +602,21 @@ abstract final class ImageConverter {
   static String get _powershell => p.join(
       Platform.environment['SystemRoot'] ?? r'C:\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
+  /// Written once a session: thumbnails read pictures three at a time, and
+  /// one mustn't start PowerShell on a script another is still writing.
+  static Future<void>? _windowsScriptWritten;
+
   static Future<void> _windowsImaging(String input, String output, String format, void Function(Process)? onProcess) async {
     final script = File(p.join(Directory.systemTemp.path, 'explorer_imaging_1.ps1'));
-    if (!await script.exists()) await script.writeAsString(_windowsScript);
+    final written = _windowsScriptWritten ??= () async {
+      if (!await script.exists()) await script.writeAsString(_windowsScript);
+    }();
+    try {
+      await written;
+    } catch (_) {
+      _windowsScriptWritten = null; // tried again next time
+      rethrow;
+    }
     try {
       await _run(_powershell, [
         '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script.path,

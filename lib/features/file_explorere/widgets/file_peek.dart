@@ -5,6 +5,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:folders/core/platform/explorer_paths.dart';
 import 'package:folders/core/files/file_types.dart';
 import 'package:folders/features/file_explorere/widgets/entity_meta.dart';
+import 'package:folders/features/viewer_image/image_codec.dart';
 import 'package:folders/shared/file_icons/file_thumbnail.dart';
 import 'package:folders/shared/ui/app_ui.dart';
 import 'package:flutter/material.dart';
@@ -68,10 +69,11 @@ class FilePeek extends StatelessWidget {
     final kind = FileTypes.kindOf(file.path);
     final fallback = EntityIcon(entity: file, size: 96);
     if (kind == FileKind.image || kind == FileKind.rasterImage) {
-      return Image.file(
-        file,
+      // Through the viewer's codecs: TIFF, PSD, and HEIC where Flutter has
+      // no codec for it, too.
+      return Image(
+        image: ImageCodec.displayProviderFor(file, 1400),
         fit: BoxFit.contain,
-        cacheWidth: 1400,
         errorBuilder: (_, _, _) => Center(child: fallback),
       );
     }

@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:folders/core/services/background_tasks.dart';
 import 'package:folders/core/services/image_convert/image_converter.dart';
 import 'package:folders/core/services/image_convert/image_formats.dart';
+import 'package:folders/core/services/thumbnails/thumbnails.dart';
+import 'package:folders/features/viewer_image/image_codec.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
@@ -143,4 +147,48 @@ void main() {
     // Dark text on white survives.
     expect(decoded.getPixel(10, 10).r, greaterThan(230));
   }, skip: ffmpeg == null ? 'no FFmpeg' : false);
+
+  test('only HEIC, HEIF and AVIF need the system, where Flutter has no codec', () {
+    final computer = Platform.isWindows || Platform.isLinux;
+    for (final name in ['a.heic', 'b.HEIF', 'c.avif']) {
+      expect(ImageConverter.needsSystemDecoder(name), computer, reason: name);
+      expect(Thumbnails.decodesDirectly(name), !computer, reason: name);
+    }
+    for (final name in ['a.jpg', 'b.png', 'c.webp', 'd.tiff']) {
+      expect(ImageConverter.needsSystemDecoder(name), isFalse, reason: name);
+    }
+  });
+
+  testWidgets('HEIC where Flutter has no codec: the viewer, editor and thumbnails show it', (tester) async {
+    final heic = File((await tester.runAsync(() => ImageConverter.convertFile(photo, to: ImageFormat.heic)))!);
+
+    // The viewer, at screen size: read by the system, decoded by the engine.
+    final shown = (await tester.runAsync(() {
+      final done = Completer<ImageInfo>();
+      ImageCodec.displayProviderFor(heic, 450)
+          .resolve(ImageConfiguration.empty)
+          .addListener(ImageStreamListener((info, _) => done.complete(info), onError: done.completeError));
+      return done.future;
+    }))!;
+    expect([shown.image.width, shown.image.height], [450, 180]);
+    final rgba = (await tester.runAsync(() => shown.image.toByteData()))!;
+    expect(rgba.getUint8((5 * 450 + 5) * 4), greaterThan(230), reason: 'white paper');
+    shown.dispose();
+
+    // Its details and the editor share that decode.
+    final (first, again) = (await tester.runAsync(
+      () async => (await ImageConverter.systemPng(heic.path), await ImageConverter.systemPng(heic.path)),
+    ))!;
+    expect(identical(first, again), isTrue);
+    final pixels = (await tester.runAsync(() => ImageCodec.decodeForEditing(heic)))!;
+    expect([pixels.width, pixels.height], [900, 360]);
+    expect(pixels.getPixel(10, 10).r, greaterThan(230));
+
+    // A thumbnail for the file list (Windows' own, when it has one).
+    Thumbnails.enabled = true;
+    addTearDown(() => Thumbnails.enabled = false);
+    final thumbnail = await tester.runAsync(() => Thumbnails.load(heic.path, 96));
+    final small = img.decodeImage(thumbnail!)!;
+    expect(small.width / small.height, closeTo(2.5, 0.1));
+  }, skip: ffmpeg == null || !ImageConverter.needsSystemDecoder('x.heic'));
 }

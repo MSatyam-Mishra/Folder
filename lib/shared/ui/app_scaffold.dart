@@ -54,7 +54,6 @@ class AppTopBarScaffold extends StatelessWidget {
     final dark = context.isDarkMode;
     final topInset = MediaQuery.paddingOf(context).top;
     final liquid = AppGlass.isLiquid(context, listen: true);
-    final page = backgroundColor ?? colors.background;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -72,47 +71,26 @@ class AppTopBarScaffold extends StatelessWidget {
         body: Stack(
           children: [
             Positioned.fill(child: body),
-            // A floating bar leaves the status bar over the content: it fades
-            // out towards the top.
+            // Liquid glass: frosted like the rest, but flush with the top
+            // and the sides, under the status bar too, with no corners or
+            // shadow: part of the screen's edge, not a pane over the page.
             if (liquid)
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
-                height: topInset + barHeight * 0.7,
-                child: IgnorePointer(
+                child: LiquidGlass(
+                  flat: true,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [page, page.withValues(alpha: 0.85), page.withValues(alpha: 0)],
-                      ),
+                      border: Border(bottom: BorderSide(color: colors.border)),
                     ),
-                  ),
-                ),
-              ),
-            if (liquid)
-              Positioned(
-                top: topInset + 2,
-                left: 8,
-                right: 8,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(barHeight / 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: dark ? 0.35 : 0.1),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
+                    child: Padding(
+                      padding: EdgeInsets.only(top: topInset),
+                      child: SizedBox(
+                        height: barHeight,
+                        child: Builder(builder: topBarBuilder),
                       ),
-                    ],
-                  ),
-                  child: LiquidGlass(
-                    borderRadius: BorderRadius.circular(barHeight / 2),
-                    child: SizedBox(
-                      height: barHeight - 4,
-                      child: Builder(builder: topBarBuilder),
                     ),
                   ),
                 ),

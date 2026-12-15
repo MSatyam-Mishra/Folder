@@ -10,6 +10,7 @@ import 'package:folders/core/files/file_types.dart';
 import 'package:folders/core/services/device_files.dart';
 import 'package:folders/core/formats/design_preview.dart';
 import 'package:folders/core/formats/raw_preview.dart';
+import 'package:folders/core/services/image_convert/image_converter.dart';
 import 'package:folders/core/services/thumbnails/windows_shell_thumbnail.dart';
 import 'package:folders/features/viewer_design/services/design_pdf_renderer.dart';
 import 'package:image/image.dart' as img;
@@ -31,11 +32,10 @@ abstract final class Thumbnails {
     final ext = FileTypes.extensionOf(path);
     if (_direct.contains(ext)) return true;
     // Apple's and Android's codecs read HEIF and AVIF.
-    return (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) && _heif.contains(ext);
+    return FileTypes.heif.contains(ext) && !ImageConverter.needsSystemDecoder(path);
   }
 
   static const _direct = {'jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'wbmp', 'ico'};
-  static const _heif = {'heic', 'heif', 'avif'};
 
   /// Whether a picture may exist for [path] (without looking at it).
   static bool mayHave(String path) {
@@ -142,6 +142,8 @@ abstract final class Thumbnails {
         return _pdf(path, size);
       case FileKind.rasterImage:
         return Isolate.run(() => _decoded(path, size));
+      case FileKind.image when ImageConverter.needsSystemDecoder(path):
+        return _systemDecoded(path, size);
       case FileKind.cameraRaw:
         return Isolate.run(() => RawPreview.previewImage(path, minLongSide: size));
       case FileKind.design:
@@ -163,6 +165,28 @@ abstract final class Thumbnails {
       return png?.buffer.asUint8List();
     } finally {
       image.dispose();
+    }
+  }
+
+  /// HEIC and AVIF where Flutter has no codec for them, read by the system
+  /// and made small, as PNG.
+  static Future<Uint8List?> _systemDecoded(String path, int size) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(await ImageConverter.systemPng(path));
+    final codec = await ui.instantiateImageCodecWithSize(buffer, getTargetSize: (width, height) {
+      final long = width > height ? width : height;
+      if (long <= size) return ui.TargetImageSize(width: width, height: height);
+      return ui.TargetImageSize(
+        width: (width * size / long).round().clamp(1, size),
+        height: (height * size / long).round().clamp(1, size),
+      );
+    });
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    try {
+      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      return png?.buffer.asUint8List();
+    } finally {
+      frame.image.dispose();
     }
   }
 

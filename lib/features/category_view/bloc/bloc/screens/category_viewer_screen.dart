@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'package:folders/shared/widgets/scrollbar_scroll_view.dart';
 import 'package:folders/core/files/file_types.dart';
 import 'package:folders/core/router/file_opener.dart';
+import 'package:folders/core/services/thumbnails/thumbnails.dart';
 import 'package:folders/features/category_view/bloc/bloc/category_bloc.dart';
 import 'package:folders/features/file_explorere/widgets/entity_meta.dart';
 import 'package:folders/features/file_explorere/widgets/explorer_empty_state.dart';
 import 'package:folders/features/file_explorere/widgets/file_list_item.dart';
+import 'package:folders/shared/file_icons/file_thumbnail.dart';
 import 'package:folders/shared/widgets/docked_glossy_top_bar.dart';
 import 'package:folders/shared/widgets/explorer_scaffold.dart';
 import 'package:flutter/material.dart';
@@ -208,18 +210,33 @@ class _FileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final kind = FileTypes.kindOf(file.path);
     final icon = Center(child: EntityIcon(entity: file, size: 40));
+    final Widget picture;
+    if (kind != FileKind.image) {
+      picture = icon;
+    } else if (Thumbnails.decodesDirectly(file.path)) {
+      picture = Image.file(
+        file,
+        fit: BoxFit.cover,
+        cacheWidth: 320,
+        errorBuilder: (_, _, _) => icon,
+      );
+    } else {
+      // HEIC and AVIF the system reads (Windows, Linux): a few at a time.
+      picture = LayoutBuilder(
+        builder: (context, box) => FileThumbnail(
+          path: file.path,
+          size: box.maxWidth,
+          cover: true,
+          radius: 0,
+          fallback: icon,
+        ),
+      );
+    }
     return Material(
       color: context.colors.muted,
       child: InkWell(
         onTap: () => FileOpener.open(context, file),
-        child: kind == FileKind.image
-            ? Image.file(
-                file,
-                fit: BoxFit.cover,
-                cacheWidth: 320,
-                errorBuilder: (_, _, _) => icon,
-              )
-            : icon,
+        child: picture,
       ),
     );
   }

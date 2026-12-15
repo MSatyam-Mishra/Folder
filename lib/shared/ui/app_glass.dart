@@ -71,7 +71,14 @@ class GlassSurface extends StatelessWidget {
 /// The Liquid glass material: what's behind blurred and a little more vivid,
 /// under a thin tint, with a bright rim and a soft sheen from the top left.
 class LiquidGlass extends StatelessWidget {
-  const LiquidGlass({super.key, required this.child, this.tint, this.borderRadius = BorderRadius.zero, this.opacity});
+  const LiquidGlass({
+    super.key,
+    required this.child,
+    this.tint,
+    this.borderRadius = BorderRadius.zero,
+    this.opacity,
+    this.flat = false,
+  });
 
   final Widget child;
 
@@ -81,6 +88,10 @@ class LiquidGlass extends StatelessWidget {
 
   /// How strong the tint is; by default enough for text over anything.
   final double? opacity;
+
+  /// Part of the screen's edge (the top bar) rather than a pane over it:
+  /// no rim or sheen, which would frame it as one.
+  final bool flat;
 
   /// More colourful behind the blur, as real glass seems to be.
   static final _filter = ImageFilter.compose(
@@ -99,6 +110,16 @@ class LiquidGlass extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final base = tint ?? theme.colorScheme.surface;
     final color = base.withValues(alpha: opacity ?? (dark ? 0.55 : 0.62));
+    // Its own Material: ink (hover, press) shows above the colour.
+    final content = Material(type: MaterialType.transparency, child: child);
+    if (flat) {
+      return ClipRect(
+        child: BackdropFilter(
+          filter: _filter,
+          child: DecoratedBox(decoration: BoxDecoration(color: color), child: content),
+        ),
+      );
+    }
     final sheen = Colors.white.withValues(alpha: dark ? 0.09 : 0.3);
     return ClipRRect(
       borderRadius: borderRadius,
@@ -117,8 +138,7 @@ class LiquidGlass extends StatelessWidget {
                   stops: const [0, 0.55],
                 ),
               ),
-              // Its own Material: ink (hover, press) shows above the colour.
-              child: Material(type: MaterialType.transparency, child: child),
+              child: content,
             ),
           ),
         ),

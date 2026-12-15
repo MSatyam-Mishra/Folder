@@ -58,6 +58,32 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('the glass bar is part of the screen: full width from the top, no corners or shadow', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester, TargetPlatform.android);
+    final glass = glassAround('The bar');
+    final bar = tester.getRect(glass);
+    expect(bar.topLeft, Offset.zero);
+    expect(bar.width, 400);
+    expect(bar.height, AppTopBarScaffold.defaultBarHeight, reason: 'as tall as the solid bar');
+    expect(bar.bottom, lessThan(AppTopBarScaffold.contentTopInset(tester.element(glass))), reason: 'content starts below it');
+    expect(tester.widget<LiquidGlass>(glass).borderRadius, BorderRadius.zero);
+    expect(
+      find.ancestor(
+        of: find.text('The bar'),
+        matching: find.byWidgetPredicate((w) =>
+            (w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).boxShadow != null) ||
+            (w is CustomPaint && w.foregroundPainter is GlassRimPainter)),
+      ),
+      findsNothing,
+      reason: 'no shadow lifting it off, no rim framing it',
+    );
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets("a bottom sheet has one edge at its top corners: the glass's, not the theme's too", (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;

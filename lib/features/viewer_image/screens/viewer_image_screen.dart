@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:folders/core/files/file_types.dart';
 import 'package:folders/core/platform/desktop.dart';
 import 'package:folders/core/router/file_opener.dart';
+import 'package:folders/core/services/image_convert/image_converter.dart';
 import 'package:folders/core/services/image_text.dart';
 import 'package:folders/features/viewer_image/image_codec.dart';
 import 'package:folders/features/viewer_image/raw_image.dart';
@@ -611,7 +612,14 @@ class _UnsupportedImage extends StatelessWidget {
               ? "This raw photo doesn't include a preview image. "
                   'Open it in a raw editor to see it.'
               : "This raw photo's preview couldn't be read."
-          : "This image format isn't supported on this device.",
+          : !ImageConverter.needsSystemDecoder(file.path)
+          ? "This image format isn't supported on this device."
+          : Platform.isWindows
+          ? 'Windows reads HEIC pictures with the HEIF Image and HEVC Video '
+              'Extensions from the Microsoft Store, and AVIF with the AV1 '
+              'Video Extension. With FFmpeg the app reads both.'
+          : 'Install FFmpeg or libheif (heif-dec) to see HEIC and AVIF '
+              'pictures.',
       actions: [
         FilledButton.icon(
           icon: const Icon(LucideIcons.externalLink, size: 16),

@@ -49,6 +49,11 @@ abstract final class FileTypes {
     'wbmp', 'ico', 'heic', 'heif', 'avif',
   };
 
+  /// HEIF (HEIC) and AVIF, of [image]: the engine reads them only with
+  /// Android's and Apple's codecs. Elsewhere the system reads them first
+  /// (`ImageConverter.systemPng`).
+  static const heif = {'heic', 'heif', 'avif'};
+
   /// Images decoded in Dart by the `image` package and shown as PNG.
   static const rasterImage = {
     'tif', 'tiff', 'tga', 'psd', 'exr', 'pnm', 'ppm', 'pgm', 'pbm', 'pam',

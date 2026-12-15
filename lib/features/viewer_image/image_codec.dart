@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:folders/core/files/file_types.dart';
+import 'package:folders/core/services/image_convert/image_converter.dart';
 import 'package:folders/features/viewer_image/raw_image.dart';
 import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as img;
@@ -25,9 +26,11 @@ abstract final class ImageCodec {
       FileTypes.kindOf(path) == FileKind.rasterImage;
 
   /// An [ImageProvider] for any supported image file. Camera raws show
-  /// their embedded preview.
+  /// their embedded preview; HEIC and AVIF on Windows and Linux are read
+  /// by the system.
   static ImageProvider providerFor(File file) {
     if (RawImages.isRaw(file.path)) return RawPreviewImage(file);
+    if (ImageConverter.needsSystemDecoder(file.path)) return _SystemDecodedImage(file);
     return needsDartDecoder(file.path)
         ? _DartDecodedImage(file)
         : FileImage(file);
@@ -72,11 +75,15 @@ abstract final class ImageCodec {
   }
 
   /// Decodes [file] into editable pixels. Falls back to the platform codec
-  /// for formats the Dart decoder lacks (e.g. HEIC/AVIF where supported).
-  /// Camera raws are edited through their (upright) embedded preview.
+  /// for formats the Dart decoder lacks (e.g. HEIC/AVIF where supported),
+  /// and on Windows and Linux to the system's (an upright PNG). Camera raws
+  /// are edited through their (upright) embedded preview.
   static Future<img.Image> decodeForEditing(File file) async {
     if (RawImages.isRaw(file.path)) {
       return _decodeWithPlatform(await RawImages.previewBytes(file));
+    }
+    if (ImageConverter.needsSystemDecoder(file.path)) {
+      return _decodeWithPlatform(await ImageConverter.systemPng(file.path));
     }
     final path = file.path;
     final decoded = await Isolate.run(() {
@@ -354,4 +361,41 @@ class _DartDecodedImage extends ImageProvider<_DartDecodedImage> {
 
   @override
   int get hashCode => file.path.hashCode;
+}
+
+/// Image provider for HEIC, HEIF and AVIF where Flutter's engine has no
+/// codec for them (Windows, Linux): the system reads them into a PNG
+/// ([ImageConverter.systemPng]), which the engine decodes.
+class _SystemDecodedImage extends ImageProvider<_SystemDecodedImage> {
+  const _SystemDecodedImage(this.file);
+
+  final File file;
+
+  @override
+  Future<_SystemDecodedImage> obtainKey(ImageConfiguration configuration) =>
+      Future.value(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _SystemDecodedImage key,
+    ImageDecoderCallback decode,
+  ) {
+    return OneFrameImageStreamCompleter(_load(decode));
+  }
+
+  Future<ImageInfo> _load(ImageDecoderCallback decode) async {
+    final png = await ImageConverter.systemPng(file.path);
+    final buffer = await ui.ImmutableBuffer.fromUint8List(png);
+    final codec = await decode(buffer);
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    return ImageInfo(image: frame.image);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SystemDecodedImage && other.file.path == file.path;
+
+  @override
+  int get hashCode => Object.hash(_SystemDecodedImage, file.path);
 }
