@@ -66,13 +66,34 @@ jobs:
       # its output doesn't show: when that went wrong, the build only stopped
       # at link time (LNK1181, rive_native.lib missing). Fetch it here, where
       # it shows, and stop if the library isn't where the build looks.
+      #
+      # On the windows-2025 image its setup reports the archive unzipped
+      # while nothing is (it unzips with Windows PowerShell's Expand-Archive,
+      # started from pwsh), and marks itself done. Then this unpacks the same
+      # archive itself, checked against the hash the package ships.
       - name: Fetch rive_native's library
         run: |
           dart run rive_native:setup --verbose -p windows
           $package = (Get-Content .dart_tool/package_config.json -Raw | ConvertFrom-Json).packages |
             Where-Object name -eq rive_native
-          $lib = Join-Path ([Uri]$package.rootUri).LocalPath 'windows/bin/lib/release/rive_native.lib'
-          if (-not (Test-Path $lib)) { throw "rive_native.lib is missing: $lib" }
+          $root = ([Uri]$package.rootUri).LocalPath
+          $bin = Join-Path $root 'windows/bin'
+          $lib = Join-Path $bin 'lib/release/rive_native.lib'
+          if (-not (Test-Path $lib)) {
+            "rive_native's setup left no library. In $bin`:"
+            Get-ChildItem -Recurse $bin -ErrorAction SilentlyContinue | ForEach-Object FullName
+            $version = (Get-Content (Join-Path $root 'version.txt') -Raw).Trim()
+            $url = 'https://rive-flutter-artifacts.rive.app/rive_native_versions/' +
+              [Uri]::EscapeDataString($version) + '/rive_native_artifacts_windows.zip'
+            $zip = Join-Path $env:RUNNER_TEMP 'rive_native_artifacts_windows.zip'
+            Invoke-WebRequest $url -OutFile $zip
+            $expected = (Get-Content (Join-Path $root 'hash.txt') -Raw | ConvertFrom-Json).windows.Trim()
+            if ((Get-FileHash $zip -Algorithm SHA512).Hash -ne $expected) {
+              throw "rive_native's archive doesn't match its hash: $url"
+            }
+            Expand-Archive $zip -DestinationPath $bin -Force
+            if (-not (Test-Path $lib)) { throw "rive_native.lib is missing: $lib" }
+          }
           "found $lib"
       - run: >-
           flutter build windows --release
