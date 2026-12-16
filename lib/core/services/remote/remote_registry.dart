@@ -2,6 +2,7 @@ import 'package:folders/core/services/remote/cloud/dropbox_fs.dart';
 import 'package:folders/core/services/remote/cloud/google_drive_fs.dart';
 import 'package:folders/core/services/remote/cloud/onedrive_fs.dart';
 import 'package:folders/core/services/remote/ftp/ftp_fs.dart';
+import 'package:folders/core/services/remote/http/http_share_fs.dart';
 import 'package:folders/core/services/remote/remote_fs.dart';
 import 'package:folders/core/services/remote/sftp/sftp_fs.dart';
 import 'package:folders/core/services/remote/shizuku/shizuku_setup.dart';
@@ -18,6 +19,7 @@ void registerRemoteProtocols() {
   RemoteProtocols.register(ftpProtocol);
   RemoteProtocols.register(ftpsProtocol);
   RemoteProtocols.register(webdavProtocol);
+  RemoteProtocols.register(httpShareProtocol);
   RemoteProtocols.register(GoogleDriveFileSystem.info);
   RemoteProtocols.register(OneDriveFileSystem.info);
   RemoteProtocols.register(DropboxFileSystem.info);

@@ -14,17 +14,59 @@ import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 /// "Add a place", or editing [place]: the protocol, then the fields it
 /// asks for ([RemoteProtocolInfo]), Test connection and Save. Services
 /// signed in through the browser show Sign in instead. Returns what was
-/// saved, or null.
-Future<RemoteConnection?> showPlaceEditor(BuildContext context, {RemoteConnection? place}) async {
+/// saved, or null. A new place starts as [protocol] when given.
+Future<RemoteConnection?> showPlaceEditor(BuildContext context, {RemoteConnection? place, RemoteProtocol? protocol}) async {
   await RemotePlaces.instance.load();
   if (!context.mounted) return null;
-  return AppSheet.show<RemoteConnection>(context, child: PlaceEditor(place: place));
+  return AppSheet.show<RemoteConnection>(context, child: PlaceEditor(place: place, protocol: protocol));
+}
+
+/// A whole address in the Server field (`ftp://me@192.168.1.20:2121/Photos`,
+/// as another device shows it), split into the form's fields. [web] for
+/// `http://` and `https://`, which web places take whole. Null when [text]
+/// isn't an address.
+@visibleForTesting
+({RemoteProtocol? protocol, bool web, String host, int? port, String folder, String user})? splitAddress(String text) {
+  final trimmed = text.trim();
+  if (!trimmed.contains('://')) return null;
+  final Uri uri;
+  try {
+    uri = Uri.parse(trimmed);
+  } on FormatException {
+    return null;
+  }
+  if (uri.host.isEmpty) return null;
+  final scheme = uri.scheme.toLowerCase();
+  String folder;
+  try {
+    folder = RemotePaths.normalize(Uri.decodeFull(uri.path));
+  } catch (_) {
+    folder = '/';
+  }
+  final user = uri.userInfo.split(':').first;
+  return (
+    protocol: switch (scheme) {
+      'ftp' => RemoteProtocol.ftp,
+      'ftps' => RemoteProtocol.ftps,
+      'sftp' || 'ssh' => RemoteProtocol.sftp,
+      'smb' => RemoteProtocol.smb,
+      _ => null,
+    },
+    web: scheme == 'http' || scheme == 'https',
+    host: uri.host,
+    port: uri.hasPort ? uri.port : null,
+    folder: folder,
+    user: user.isEmpty ? '' : Uri.decodeComponent(user),
+  );
 }
 
 class PlaceEditor extends StatefulWidget {
-  const PlaceEditor({super.key, this.place});
+  const PlaceEditor({super.key, this.place, this.protocol});
 
   final RemoteConnection? place;
+
+  /// What a new place starts as; the first kind when null.
+  final RemoteProtocol? protocol;
 
   @override
   State<PlaceEditor> createState() => _PlaceEditorState();
@@ -32,7 +74,7 @@ class PlaceEditor extends StatefulWidget {
 
 class _PlaceEditorState extends State<PlaceEditor> {
   late RemoteProtocolInfo? _info = widget.place == null
-      ? _protocols.firstOrNull
+      ? _protocols.where((p) => p.protocol == widget.protocol).firstOrNull ?? _protocols.firstOrNull
       : RemoteProtocols.of(widget.place!.protocol);
   final _name = TextEditingController();
   final _host = TextEditingController();
@@ -106,6 +148,36 @@ class _PlaceEditorState extends State<PlaceEditor> {
     }
   }
 
+  /// Makes the place a [info] one.
+  void _choose(RemoteProtocolInfo info) {
+    _info = info;
+    _result = null;
+    _trust = null;
+    _finding?.cancel();
+    _finding = null;
+    _found.clear();
+    _loadOptions();
+  }
+
+  /// Web places (WebDAV, web shares) take a whole address as it is.
+  static bool _takesWholeAddress(RemoteProtocol protocol) =>
+      protocol == RemoteProtocol.webdav || protocol == RemoteProtocol.http;
+
+  /// A whole address in the Server field chooses its kind: `ftp://...` is
+  /// an FTP place, `http://...` a web share. Its parts are taken apart
+  /// when it's saved ([_connection]).
+  void _onHostChanged(String text) {
+    final whole = splitAddress(text);
+    final info = _info;
+    if (whole == null || info == null || _editing) return;
+    final kind = whole.web
+        ? (_takesWholeAddress(info.protocol) ? null : RemoteProtocol.http)
+        : whole.protocol;
+    if (kind == null || kind == info.protocol) return;
+    final chosen = _protocols.where((p) => p.protocol == kind).firstOrNull;
+    if (chosen != null) setState(() => _choose(chosen));
+  }
+
   void _find(RemoteProtocolInfo info) {
     _finding?.cancel();
     setState(_found.clear);
@@ -147,16 +219,32 @@ class _PlaceEditorState extends State<PlaceEditor> {
         RemoteOptionKind.choice => _choices[option.key] ?? '',
       };
     }
-    final host = _host.text.trim();
-    final user = _user.text.trim();
+    var host = _host.text.trim();
+    var user = _user.text.trim();
     final typedName = _name.text.trim();
-    final folder = _folder.text.trim();
+    var folder = _folder.text.trim();
+    var port = int.tryParse(_port.text.trim());
+    // As another device shows it (ftp://192.168.1.20:2121), or host:port:
+    // in its parts, which these places connect with.
+    if (!_takesWholeAddress(info.protocol)) {
+      final whole = splitAddress(host);
+      final hostPort = RegExp(r'^([^:/\[\]\s]+):(\d{1,5})$').firstMatch(host);
+      if (whole != null && !whole.web) {
+        host = whole.host;
+        port ??= whole.port;
+        if (folder.isEmpty && whole.folder != '/') folder = whole.folder;
+        if (user.isEmpty) user = whole.user;
+      } else if (hostPort != null) {
+        host = hostPort[1]!;
+        port ??= int.parse(hostPort[2]!);
+      }
+    }
     return RemoteConnection(
       id: id,
       protocol: info.protocol,
       name: typedName.isNotEmpty ? typedName : (host.isEmpty ? info.label : host),
       host: host,
-      port: int.tryParse(_port.text.trim()),
+      port: port,
       rootPath: RemotePaths.normalize(folder),
       username: user,
       options: options,
@@ -328,17 +416,7 @@ class _PlaceEditorState extends State<PlaceEditor> {
                   avatar: Icon(p.icon, size: 16),
                   label: Text(p.label),
                   selected: p.protocol == info?.protocol,
-                  onSelected: _busy
-                      ? null
-                      : (_) => setState(() {
-                            _info = p;
-                            _result = null;
-                            _trust = null;
-                            _finding?.cancel();
-                            _finding = null;
-                            _found.clear();
-                            _loadOptions();
-                          }),
+                  onSelected: _busy ? null : (_) => setState(() => _choose(p)),
                 ),
             ],
           ),
@@ -448,6 +526,7 @@ class _PlaceEditorState extends State<PlaceEditor> {
         key: const ValueKey('field-host'),
         controller: _host,
         enabled: !_busy,
+        onChanged: _onHostChanged,
         keyboardType: TextInputType.url,
         autocorrect: false,
         decoration: InputDecoration(

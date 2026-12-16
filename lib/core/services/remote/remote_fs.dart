@@ -15,6 +15,10 @@ enum RemoteProtocol {
   ftp,
   ftps,
   webdav,
+
+  /// The pages a web server shows for its folders: another device's Wi-Fi
+  /// sharing in the browser, Apache's, nginx's...
+  http,
   googleDrive,
   oneDrive,
   dropbox,

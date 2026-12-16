@@ -153,7 +153,7 @@ class MainDrawerContent extends StatelessWidget {
               AppSidebarItem(
                 icon: LucideIcons.wifi,
                 label: 'Wi-Fi sharing',
-                detail: 'Browser (HTTP) or FTP',
+                detail: "Share a folder, or open another device's (browser or FTP)",
                 onTap: () => _openFileServer(context),
               ),
               if (kVideoDownloaderEnabled)

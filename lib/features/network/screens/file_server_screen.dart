@@ -9,8 +9,10 @@ import 'package:folders/core/services/file_server/ftp_file_server.dart';
 import 'package:folders/core/services/file_server/http_file_server.dart';
 import 'package:folders/core/services/incoming_files.dart';
 import 'package:folders/core/services/localsend/localsend_platform.dart';
+import 'package:folders/core/services/remote/remote_fs.dart';
 import 'package:folders/core/services/task_notifications.dart';
 import 'package:folders/core/theme/theme_cubit.dart';
+import 'package:folders/features/remote/place_editor.dart';
 import 'package:folders/shared/file_icons/file_icons.dart';
 import 'package:folders/shared/ui/app_ui.dart';
 import 'package:folders/shared/widgets/explorer_scaffold.dart';
@@ -24,12 +26,11 @@ import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
 
 enum ShareProtocol { http, ftp }
 
-/// Shares a folder over Wi-Fi: as a web page (HTTP) or over FTP.
+/// Shares a folder over Wi-Fi: as a web page (HTTP) or over FTP. With
+/// [offerOtherShares], it also opens what another device shares that way.
 ///
 /// Sharing runs while this screen is open, also with the app in the background:
-/// a notification says so, leads back here and can stop it. Pops with `true`
-/// when files were added from another device, so the caller can refresh its
-/// folder.
+/// a notification says so, leads back here and can stop it.
 class FileServerScreen extends StatefulWidget {
   const FileServerScreen({
     super.key,
@@ -37,6 +38,7 @@ class FileServerScreen extends StatefulWidget {
     this.protocol = ShareProtocol.http,
     this.only,
     this.startNow = false,
+    this.offerOtherShares = false,
   });
 
   final String initialFolder;
@@ -47,6 +49,10 @@ class FileServerScreen extends StatefulWidget {
 
   /// Start sharing right away (chosen from a Share menu).
   final bool startNow;
+
+  /// Offers to open another device's share (its web page or FTP) as a place,
+  /// for the explorer this screen came from: it pops with the place's path.
+  final bool offerOtherShares;
 
   /// Goes back to the screen that's sharing; false when none is.
   static bool showRunning() {
@@ -100,6 +106,14 @@ class _FileServerScreenState extends State<FileServerScreen> {
     return String.fromCharCodes(
       List.generate(6, (_) => chars.codeUnitAt(random.nextInt(chars.length))),
     );
+  }
+
+  /// "Add a place" as a [protocol] place; once saved, back to the explorer
+  /// to open it.
+  Future<void> _openOther(RemoteProtocol protocol) async {
+    final saved = await showPlaceEditor(context, protocol: protocol);
+    if (saved == null || !mounted) return;
+    Navigator.pop(context, RemotePaths.build(saved.id, saved.rootPath));
   }
 
   Future<void> _start() async {
@@ -410,10 +424,60 @@ class _FileServerScreenState extends State<FileServerScreen> {
                     ),
                   ],
                 ),
+                if (widget.offerOtherShares && widget.only == null && !running) ...[
+                  const SizedBox(height: 28),
+                  _OtherShares(onOpen: _openOther),
+                ],
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Opening what another device shares: its web page or its FTP server.
+class _OtherShares extends StatelessWidget {
+  const _OtherShares({required this.onOpen});
+
+  final ValueChanged<RemoteProtocol> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return AppPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("Open another device's share", style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(
+            'Browse a folder another phone or computer shares on this Wi-Fi: '
+            'type the address it shows. It stays in the sidebar, under Network.',
+            style: text.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('open-web-share'),
+                onPressed: () => onOpen(RemoteProtocol.http),
+                icon: const Icon(LucideIcons.globe, size: 16),
+                label: const Text('Web share'),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('open-ftp-share'),
+                onPressed: () => onOpen(RemoteProtocol.ftp),
+                icon: const Icon(LucideIcons.server, size: 16),
+                label: const Text('FTP server'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
