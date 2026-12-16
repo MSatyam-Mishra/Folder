@@ -169,7 +169,7 @@ class FileGridItem extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               child: ColoredBox(
                 color: colors.muted,
-                child: _Thumbnail(entity: entity),
+                child: _Thumbnail(entity: entity, zoom: zoom),
               ),
             ),
           ),
@@ -229,18 +229,26 @@ class _Meta extends StatelessWidget {
 
 /// Image thumbnail (decoded at tile size), or the file icon for other types.
 class _Thumbnail extends StatelessWidget {
-  const _Thumbnail({required this.entity});
+  const _Thumbnail({required this.entity, required this.zoom});
 
   final FileSystemEntity entity;
+  final double zoom;
+
+  /// The icon's share of the tile: 35% at the usual size (56 px), and more
+  /// as the tiles grow, up to 60% at the largest. Pictures fill their tiles,
+  /// so an icon kept at its usual share would look left behind by the zoom.
+  static double share(double zoom) => 0.35 + (zoom - 1).clamp(0.0, 2.0) * 0.125;
 
   @override
   Widget build(BuildContext context) {
     final isVideo = FileTypes.kindOf(entity.path) == FileKind.video;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // In proportion to the tile: 56 at the usual size.
         final icon = Center(
-          child: EntityIcon(entity: entity, size: (constraints.biggest.shortestSide * 0.35).clamp(24.0, 400.0)),
+          child: EntityIcon(
+            entity: entity,
+            size: (constraints.biggest.shortestSide * share(zoom)).clamp(24.0, 720.0),
+          ),
         );
         if (entity is Directory) return icon;
         return Stack(

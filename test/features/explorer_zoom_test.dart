@@ -5,6 +5,7 @@ import 'package:folders/core/services/folder_prefs_service.dart';
 import 'package:folders/features/file_explorere/bloc/file_explorer_bloc.dart';
 import 'package:folders/features/file_explorere/explorer_zoom.dart';
 import 'package:folders/features/file_explorere/screens/file_explorer_screen.dart';
+import 'package:folders/features/file_explorere/widgets/entity_meta.dart';
 import 'package:folders/features/file_explorere/widgets/file_grid_item.dart';
 import 'package:folders/features/file_explorere/widgets/file_list_item.dart';
 import 'package:folders/shared/file_icons/file_icons.dart';
@@ -90,6 +91,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('gallery: icons fill more of their tile as it grows, as pictures fill theirs', (tester) async {
+    // Room for both tiles in a row at 3x.
+    tester.view.physicalSize = const Size(2400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(themedApp(const FileExplorerScreen()));
+    await settle(tester);
+    final bloc = BlocProvider.of<FileExplorerBloc>(tester.element(find.byType(Scaffold).first));
+    for (var i = 0; i < 40 && bloc.state is! FileExplorerLoaded; i++) {
+      await settle(tester);
+    }
+    bloc.add(ChangeViewMode(ViewMode.gallery));
+    await settle(tester);
+
+    Finder tileOf(String name) => find.ancestor(of: find.text(name), matching: find.byType(FileGridItem)).first;
+    Finder iconOf(String name) => find.descendant(of: tileOf(name), matching: find.byType(EntityIcon)).first;
+    // Each icon's width over its tile's.
+    double share(String name) => tester.getSize(iconOf(name)).width / tester.getSize(tileOf(name)).width;
+    const names = ['Docs', 'notes.txt'];
+
+    final usual = {for (final name in names) name: share(name)};
+    final usualSizes = {for (final name in names) name: tester.getSize(iconOf(name))};
+    await zoomTo(tester, 3);
+    for (final name in names) {
+      expect(share(name), greaterThan(usual[name]! * 1.5), reason: '$name: the icon takes more of the tile');
+      expect(share(name), lessThan(0.75), reason: '$name: with room left round it');
+    }
+
+    await zoomTo(tester, 1);
+    for (final name in names) {
+      expect(tester.getSize(iconOf(name)), usualSizes[name], reason: '$name: back to the usual size');
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   group('ZoomedGridDelegate', () {
     SliverConstraints across(double width) => SliverConstraints(
