@@ -147,18 +147,38 @@ class LiquidGlass extends StatelessWidget {
   }
 }
 
-/// A large pane of Liquid glass for the iOS style's sidebar: frosted over the
-/// wallpaper, lifted by a soft shadow, with a rim that catches the light at
-/// the top left and fades towards the bottom right.
+/// A large pane of Liquid glass for the iOS style's side panes: frosted over
+/// the wallpaper, lifted by a soft shadow, with a rim that catches the light
+/// at the top left and fades towards the bottom right. [flat]: the same glass
+/// as part of the window, square, with no shadow or rim.
 class GlassPane extends StatelessWidget {
-  const GlassPane({super.key, required this.child, this.borderRadius = const BorderRadius.all(Radius.circular(18))});
+  const GlassPane({
+    super.key,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(Radius.circular(18)),
+    this.flat = false,
+  });
 
   final Widget child;
   final BorderRadius borderRadius;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final glass = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? [Colors.white.withValues(alpha: 0.13), Colors.white.withValues(alpha: 0.05)]
+              : [Colors.white.withValues(alpha: 0.72), Colors.white.withValues(alpha: 0.42)],
+        ),
+      ),
+      child: Material(type: MaterialType.transparency, child: child),
+    );
+    if (flat) return ClipRect(child: BackdropFilter(filter: LiquidGlass._filter, child: glass));
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
@@ -176,18 +196,7 @@ class GlassPane extends StatelessWidget {
           filter: LiquidGlass._filter,
           child: CustomPaint(
             foregroundPainter: GlassRimPainter(borderRadius: borderRadius, dark: dark),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: dark
-                      ? [Colors.white.withValues(alpha: 0.13), Colors.white.withValues(alpha: 0.05)]
-                      : [Colors.white.withValues(alpha: 0.72), Colors.white.withValues(alpha: 0.42)],
-                ),
-              ),
-              child: Material(type: MaterialType.transparency, child: child),
-            ),
+            child: glass,
           ),
         ),
       ),

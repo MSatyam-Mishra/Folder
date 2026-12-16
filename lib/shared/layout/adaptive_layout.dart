@@ -227,13 +227,14 @@ class DockedSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    // iOS: a pane of Liquid glass floating over the wallpaper, as iPadOS's
-    // sidebars do.
+    // iOS: Liquid glass over the wallpaper, part of the window like the top
+    // bar: from edge to edge, square, a line where it meets the page.
     if (context.look.style.glass) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 2, 8),
+      return DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(border: Border(right: BorderSide(color: colors.border))),
         child: GlassPane(
-          borderRadius: BorderRadius.circular(18),
+          flat: true,
           child: SafeArea(right: false, child: child),
         ),
       );

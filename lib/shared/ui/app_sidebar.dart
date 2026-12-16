@@ -70,7 +70,9 @@ class AppSidebarSection extends StatelessWidget {
   }
 }
 
-/// One row in the sidebar: icon, label, optional detail and trailing widget.
+/// One row in the sidebar: icon, label and an optional trailing widget. Every
+/// row is one line, the same height: [detail] (what a tool does, a place's
+/// host) is its tooltip.
 class AppSidebarItem extends StatelessWidget {
   const AppSidebarItem({
     super.key,
@@ -96,7 +98,7 @@ class AppSidebarItem extends StatelessWidget {
     final fg = selected ? colors.accentForeground : colors.foreground;
     // Android's selection is a pill.
     final radius = BorderRadius.circular(context.look.itemRadius);
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
         color: selected ? colors.accent : Colors.transparent,
@@ -119,28 +121,14 @@ class AppSidebarItem extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodyMedium?.copyWith(
-                          color: fg,
-                          fontWeight:
-                              selected ? FontWeight.w600 : FontWeight.w500,
-                        ),
-                      ),
-                      if (detail != null)
-                        Text(
-                          detail!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.bodySmall,
-                        ),
-                    ],
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodyMedium?.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
                 ),
                 if (trailing != null) ...[
@@ -156,5 +144,7 @@ class AppSidebarItem extends StatelessWidget {
         ),
       ),
     );
+    final detail = this.detail;
+    return detail == null ? row : Tooltip(message: detail, waitDuration: const Duration(milliseconds: 600), child: row);
   }
 }

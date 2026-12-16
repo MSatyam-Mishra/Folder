@@ -285,10 +285,10 @@ class _SidebarHeader extends StatelessWidget {
       ThemeMode.light => (LucideIcons.sun, 'Light theme', ThemeMode.dark),
       ThemeMode.dark => (LucideIcons.moon, 'Dark theme', ThemeMode.system),
     };
-    // 56 px like the page header, so their bottom borders line up when the
-    // sidebar is docked next to the page.
+    // With the line below it, 56 px like the page's top bar, whose line is
+    // its last row: the two lines meet in one when the sidebar is docked.
     return Container(
-      height: 56,
+      height: AppTopBarScaffold.defaultBarHeight - 1,
       padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
       child: Row(
         children: [
@@ -306,20 +306,9 @@ class _SidebarHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
+          // The name alone: a line below it was cut short in a narrow sidebar.
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Folders', maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleSmall),
-                // One line, however narrow the sidebar is made.
-                Text(
-                  'Files, viewers and tools',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.bodySmall,
-                ),
-              ],
-            ),
+            child: Text('Folders', maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleSmall),
           ),
           AppIconButton(
             icon: Icon(icon, size: 17),
