@@ -399,7 +399,10 @@ jobs:
           # Earlier builds attached a zip; the installers replace it.
           gh release view "$TAG" --json assets -q '.assets[].name' | grep -- '-windows-x64\.zip$' |
             while read -r old; do gh release delete-asset "$TAG" "$old" -y; done
-          # SHA256SUMS.txt: the APKs' lines, then every desktop package.
+          # SHA256SUMS.txt: the APKs' lines, then every desktop package. A
+          # release without APKs has none yet, and then nothing makes the
+          # folder.
+          mkdir -p previous
           gh release download "$TAG" --pattern SHA256SUMS.txt --dir previous || true
           touch previous/SHA256SUMS.txt
           grep '\.apk$' previous/SHA256SUMS.txt > SHA256SUMS.txt || true
